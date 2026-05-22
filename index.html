@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000">
+<title>光颜 · 屏幕补光灯</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+
+.app{width:100%;height:100%;display:flex;flex-direction:column;background:#000;position:relative}
+
+/* 屏幕发光区域 */
+.light-area{flex:1;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;transition:background .3s}
+.light-area .cam-video{position:absolute;width:40%;right:16px;bottom:16px;border-radius:12px;overflow:hidden;border:2px solid rgba(255,255,255,.15);box-shadow:0 4px 20px rgba(0,0,0,.5);display:none}
+.light-area .cam-video.show{display:block}
+.light-area .cam-video video{width:100%;display:block;transform:scaleX(-1);border-radius:10px}
+.light-area .hint{color:rgba(255,255,255,.08);font-size:.65rem;pointer-events:none;transition:opacity .5s}
+
+/* 底部控制 */
+.controls{background:#18181a;padding:12px 16px 20px;display:flex;flex-direction:column;gap:10px}
+.colors{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.colors::-webkit-scrollbar{display:none}
+.c{min-width:36px;height:36px;border-radius:50%;border:2.5px solid transparent;cursor:pointer;flex-shrink:0;transition:.12s}
+.c:active{transform:scale(.85)}
+.c.active{border-color:#fff;box-shadow:0 0 10px rgba(255,255,255,.4)}
+.c .cl{position:absolute;display:none}
+.c.active .cl{display:block}
+
+.bright-row{display:flex;align-items:center;gap:8px;padding:0 4px}
+.bright-row span{font-size:.6rem;color:rgba(255,255,255,.2);width:14px;text-align:center}
+.bright-row input[type=range]{flex:1;-webkit-appearance:none;appearance:none;height:2px;background:#333;outline:none;cursor:pointer;border-radius:1px}
+.bright-row input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;border:2px solid #555;cursor:pointer}
+
+.buttons{display:flex;align-items:center;justify-content:center;gap:24px;padding:4px 0}
+.buttons button{border:none;cursor:pointer;transition:.1s;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;color:rgba(255,255,255,.35);font-size:.5rem}
+.buttons button:active{transform:scale(.88)}
+.buttons .shot{
+  width:64px;height:64px;border-radius:50%;
+  background:linear-gradient(135deg,#fff,#ddd);
+  border:3px solid rgba(255,255,255,.25);
+  display:flex;align-items:center;justify-content:center;
+  font-size:1.2rem;box-shadow:0 2px 16px rgba(0,0,0,.4)
+}
+.buttons .ib{width:40px;height:40px;border-radius:50%;background:#2a2a2c;display:flex;align-items:center;justify-content:center;font-size:.9rem}
+
+/* 闪光特效 */
+.flash{position:absolute;inset:0;background:white;opacity:0;pointer-events:none;z-index:5;transition:opacity .08s}
+.flash.fire{opacity:.9}
+
+/* 锁屏 */
+.lock{position:absolute;inset:0;background:rgba(0,0,0,.8);z-index:10;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;padding:24px;text-align:center}
+.lock.show{display:flex}
+.lock .big{font-size:2.5rem}
+.lock .t{color:#fff;font-size:1.05rem;font-weight:600}
+.lock .d{color:rgba(255,255,255,.5);font-size:.72rem;line-height:1.6}
+.lock .pay-btns{display:flex;gap:10px;margin:4px 0}
+.lock .pay-btns button{padding:10px 28px;border-radius:20px;border:none;font-size:.8rem;font-weight:600;cursor:pointer}
+.lock .pay-btns .b1{background:#07c160;color:#fff}
+.lock .pay-btns .b2{background:#1677ff;color:#fff}
+.lock .qr-box{width:150px;height:150px;background:#fff;border-radius:10px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.lock .qr-box img{width:100%;height:100%;object-fit:contain}
+.lock .qr-box .e{color:#999;font-size:.6rem;text-align:center;padding:8px}
+.lock .done-btn{padding:8px 28px;border-radius:16px;border:1px solid rgba(255,255,255,.2);background:transparent;color:rgba(255,255,255,.6);font-size:.7rem;cursor:pointer}
+.lock .back-btn{color:rgba(255,255,255,.2);font-size:.6rem;cursor:pointer;margin-top:4px}
+
+.toast{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.85);color:#fff;padding:8px 16px;border-radius:8px;font-size:.7rem;z-index:50;display:none;pointer-events:none}
+.toast.show{display:block;animation:tf 1.5s}
+@keyframes tf{0%{opacity:0}15%{opacity:1}85%{opacity:1}100%{opacity:0}}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="light-area" id="lightArea" style="background:#FFD4A8">
+<div class="flash" id="flash"></div>
+<div class="cam-video" id="camBox"><video id="cam" autoplay playsinline muted></video></div>
+<div class="hint">屏幕发光 → 照亮你的脸 → 拍照</div>
+</div>
+
+<div class="controls">
+<div class="colors" id="colors"></div>
+<div class="bright-row">
+<span>🌑</span>
+<input type="range" id="bright" min="10" max="100" value="80">
+<span>☀️</span>
+</div>
+<div class="buttons">
+<button class="ib" onclick="toggleCam()" id="camBtn">📷</button>
+<button class="shot" onclick="takePhoto()">📸</button>
+<button class="ib" onclick="showLock()">🔓</button>
+</div>
+</div>
+
+<div class="lock" id="lock">
+<div class="big">✨</div>
+<div class="t">解锁全部30种光效</div>
+<div class="d">免费版可用10种基础色<br>解锁后获得全部30种专业光效</div>
+<div id="payArea"><div class="pay-btns"><button class="b1" onclick="showPay('wx')">微信 ¥3.99</button><button class="b2" onclick="showPay('ali')">支付宝 ¥3.99</button></div></div>
+<button class="done-btn" onclick="unlock()">✅ 我已支付，解锁</button>
+<span class="back-btn" onclick="hideLock()">← 免费使用</span>
+</div>
+<div class="toast" id="toast"></div>
+</div>
+
+<script>
+// 30种颜色
+var COLORS = [
+'#FFD4A8','#F5C6A0','#FFE4B5','#FFF5E6',
+'#F0F8FF','#E8F0FE','#D4E6FF','#C8E6C9',
+'#FFB3B3','#FFCCD5','#E8D5F5','#FFD700',
+'#FF6B6B','#51CF66','#4DABF7','#DA77F2',
+'#22B8CF','#FCC419','#FF922B','#F06595',
+'#FF8787','#9775FA','#20C997','#FFC078',
+'#FFFFFF','#F8F9FA','#FFE066','#FF6B35',
+'#CC5DE8','#74C0FC'
+];
+
+// 免费前10个
+var FREE_COUNT = 10;
+var UNLOCKED = localStorage.getItem('gy_unlocked') === 'true';
+var CUR = 0;
+var BRIGHT = 80;
+var CAM_ON = false;
+var STREAM = null;
+
+var la = document.getElementById('lightArea');
+var fl = document.getElementById('flash');
+var cam = document.getElementById('cam');
+var cb = document.getElementById('camBox');
+
+function renderColors(){
+  var html = '';
+  for(var i=0;i<COLORS.length;i++){
+    var a = i===CUR?'active':'';
+    var l = (!UNLOCKED && i>=FREE_COUNT) ? ' style="opacity:.5"' : '';
+    html += '<div class="c '+a+'" data-i="'+i+'" style="background:'+COLORS[i]+'"'+l+'></div>';
+  }
+  document.getElementById('colors').innerHTML = html;
+}
+
+function applyColor(i){
+  if(i<0||i>=COLORS.length) return;
+  if(!UNLOCKED && i>=FREE_COUNT){
+    showLock(); return;
+  }
+  CUR = i;
+  la.style.background = COLORS[i];
+  document.querySelectorAll('.c').forEach(function(el,j){
+    el.classList.toggle('active', j===i);
+  });
+}
+
+document.getElementById('colors').addEventListener('click',function(e){
+  var el = e.target.closest('.c');
+  if(el) applyColor(parseInt(el.dataset.i));
+});
+
+document.getElementById('bright').addEventListener('input',function(){
+  BRIGHT = parseInt(this.value);
+  // 亮度通过叠加黑色蒙版控制
+  la.style.background = COLORS[CUR];
+  var d = 1 - BRIGHT/100;
+  la.style.boxShadow = 'inset 0 0 0 9999px rgba(0,0,0,'+d+')';
+});
+
+function toggleCam(){
+  CAM_ON = !CAM_ON;
+  cb.classList.toggle('show', CAM_ON);
+  document.getElementById('camBtn').style.background = CAM_ON ? '#4fc3f733' : '#2a2a2c';
+  if(CAM_ON) startCam();
+  else stopCam();
+}
+
+function startCam(){
+  if(STREAM) return;
+  navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:480},height:{ideal:640}},audio:false})
+  .then(function(s){
+    STREAM = s;
+    cam.srcObject = s;
+  }).catch(function(){
+    toast('相机权限被拒绝');
+    CAM_ON = false;
+    cb.classList.remove('show');
+  });
+}
+
+function stopCam(){
+  if(STREAM){
+    STREAM.getTracks().forEach(function(t){t.stop();});
+    STREAM = null;
+  }
+  cam.srcObject = null;
+}
+
+function takePhoto(){
+  // 闪光特效
+  fl.classList.add('fire');
+  setTimeout(function(){fl.classList.remove('fire');},150);
+
+  if(!CAM_ON || !cam.videoWidth){
+    toast('📸 用它照亮你的脸，用手机自带相机拍');
+    return;
+  }
+
+  // 用相机拍照
+  var w = cam.videoWidth, h = cam.videoHeight;
+  if(!w||!h) { w=480; h=640; }
+  var ca = document.createElement('canvas');
+  ca.width = w; ca.height = h;
+  var cx = ca.getContext('2d');
+  cx.translate(w,0); cx.scale(-1,1);
+  cx.drawImage(cam,0,0,w,h);
+  cx.setTransform(1,0,0,1,0,0);
+
+  ca.toBlob(function(b){
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(b);
+    a.download = 'selfie_'+Date.now()+'.jpg';
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a); URL.revokeObjectURL(a.href);
+    toast('📸 照片已保存');
+  },'image/jpeg',0.92);
+}
+
+// 锁屏
+function showLock(){document.getElementById('lock').classList.add('show');}
+function hideLock(){document.getElementById('lock').classList.remove('show');}
+
+function showPay(type){
+  var area = document.getElementById('payArea');
+  var src = type==='wx' ? 'wechat-pay.jpg' : 'alipay.jpg';
+  area.innerHTML = '<div style="color:rgba(255,255,255,.7);font-size:.7rem;margin-bottom:6px">扫二维码支付 ¥3.99</div>' +
+    '<div class="qr-box"><img src="'+src+'" onerror="this.parentElement.innerHTML=\'<div class=e>二维码加载失败</div>\'"></div>' +
+    '<div style="color:rgba(255,255,255,.25);font-size:.6rem;margin-top:6px">支付后点下方"我已支付"</div>';
+}
+
+function unlock(){
+  UNLOCKED = true;
+  localStorage.setItem('gy_unlocked', 'true');
+  hideLock();
+  renderColors();
+  applyColor(CUR);
+  toast('✅ 已解锁全部30种光效！');
+}
+
+function toast(m){
+  var t = document.getElementById('toast');
+  t.textContent = '✅ '+m;
+  t.classList.remove('show'); void t.offsetWidth;
+  t.classList.add('show');
+  setTimeout(function(){t.classList.remove('show');},1500);
+}
+
+// 保持屏幕常亮
+if(navigator.wakeLock){
+  (function wl(){
+    navigator.wakeLock.request('screen').catch(function(){});
+    document.addEventListener('visibilitychange',function(){
+      if(document.visibilityState==='visible')wl();
+    });
+  })();
+}
+
+// 初始化
+renderColors();
+applyColor(0);
+var d = 1 - BRIGHT/100;
+la.style.boxShadow = 'inset 0 0 0 9999px rgba(0,0,0,'+d+')';
+</script>
+</body>
+</html>
